@@ -54,7 +54,10 @@ path not found), 401 (token), 413 (upload over 2 GiB), 415 (undecodable), 500
 (inference failed), 503 (app shutting down), or 504 (chunk timed out).
 
 Every completed request is added to Dictations in the Voclaude window, like
-a dictation. The window's API tab shows the address, the token and
+a dictation. Send `history=false` (query parameter, JSON field, form field, or
+`X-Voclaude-History: false` header) to keep nothing: no Dictations entry, so
+no older dictation is pushed out of the history cap, and no unsure-word log.
+Use it for batch jobs. The window's API tab shows the address, the token and
 ready-to-copy snippets, including a prompt for an agent.
 
 ## Using it from an agent
