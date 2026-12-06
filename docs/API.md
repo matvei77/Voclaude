@@ -1,67 +1,48 @@
-# Local API
+# Local transcription API
 
-While Voclaude is running it serves a small HTTP API on `127.0.0.1:7770`
-(set `api_port` in `config.toml`; `api_enabled = false` turns it off). Only
-processes on the same machine can reach it. Set `api_token = "..."` to require
-`Authorization: Bearer <token>`.
-
-Transcriptions use the same loaded model as dictation. Files are decoded
-in-process (wav, mp3, flac, ogg/vorbis, m4a/mp4/mov with AAC or ALAC, mkv);
-anything else falls back to `ffmpeg` if it is on `PATH`. Long files are cut at
-pauses into chunks of up to 90 s and queued behind whatever dictation segment
-is in flight, so dictating while a batch job runs still works.
+The tray app serves an OpenAI-compatible API on `127.0.0.1:7770` by default.
+Set `api_port` to change the port or `api_enabled = false` to disable it.
+Set `api_token` to require `Authorization: Bearer <token>` for transcription.
+Open the Voclaude window's API tab for the address and copyable examples.
 
 ## Command line
 
-```
+```text
 voclaude transcribe meeting.mp4
 voclaude transcribe --json a.wav b.m4a
-voclaude transcribe --verbose-json lecture.mkv   # per-chunk timestamps
+voclaude transcribe --verbose-json lecture.mkv
 ```
 
-Prints the text (or JSON) to stdout. Exit code 1 if any file failed, 2 for
-usage errors. Requires the tray app to be running.
+The client sends local paths to the running tray app and prints results to
+stdout. It exits with 1 if any file failed and 2 for usage errors. Use
+`--port N` to override the port.
 
 ## HTTP
 
-`POST /v1/audio/transcriptions` accepts three body styles:
+Set the OpenAI client's base URL to `http://127.0.0.1:7770/v1`.
 
-- **OpenAI-compatible multipart** (`file` part, optional `response_format`):
+`POST /v1/audio/transcriptions` accepts a multipart `file` part, a JSON
+object with a local `path`, or a raw audio body with an optional
+`X-Filename` header for the extension. `POST /transcribe` is an alias.
 
-  ```
-  curl -F file=@clip.wav http://127.0.0.1:7770/v1/audio/transcriptions
-  ```
+```text
+curl -F file=@clip.wav http://127.0.0.1:7770/v1/audio/transcriptions
+```
 
-- **Local path as JSON** (no upload; the file is read from disk):
+The tray decodes supported formats with Symphonia and tries `ffmpeg` on
+`PATH` if decoding fails. Long files use pause-based chunks of up to 90 s.
+The API shares the inference worker with dictation.
 
-  ```
-  curl -H "Content-Type: application/json" \
-       -d '{"path": "C:\\Videos\\talk.mp4", "response_format": "text"}' \
-       http://127.0.0.1:7770/v1/audio/transcriptions
-  ```
+| Option | Values and behavior |
+|---|---|
+| `response_format` | `json` (default, includes text and duration), `text`, or `verbose_json` (includes per-chunk timestamps). Also accepts a query parameter. |
+| `path` | Local path in a JSON body or query parameter. |
+| `history` | Defaults to true. Use `history=false` in the query, JSON body or multipart form, or send `X-Voclaude-History: false`, to skip the Dictations entry and unsure-word log. |
 
-- **Raw audio body** (any container), with an optional `X-Filename` header
-  for the extension hint.
+`GET /health` (also `GET /`) reports the model, version and configured GPU
+preference. `GET /v1/models` lists the configured model.
 
-`response_format` is `json` (default, `{"text": ..., "duration": ...}`),
-`text` (plain text), or `verbose_json` (adds `segments` with start/end seconds
-per chunk). It can also be given as a query parameter, as can `path`.
-
-Other routes: `GET /health` (model, device, version) and `GET /v1/models`.
-
-Errors come back as `{"error": {"message": "..."}}` with 400 (bad request or
-path not found), 401 (token), 413 (upload over 2 GiB), 415 (undecodable), 500
-(inference failed), 503 (app shutting down), or 504 (chunk timed out).
-
-Every completed request is added to Dictations in the Voclaude window, like
-a dictation. Send `history=false` (query parameter, JSON field, form field, or
-`X-Voclaude-History: false` header) to keep nothing: no Dictations entry, so
-no older dictation is pushed out of the history cap, and no unsure-word log.
-Use it for batch jobs. The window's API tab shows the address, the token and
-ready-to-copy snippets, including a prompt for an agent.
-
-## Using it from an agent
-
-Any OpenAI Whisper client works by pointing its base URL at
-`http://127.0.0.1:7770/v1`. From a shell, `voclaude transcribe <file>` is the
-shortest path: it resolves the path, calls the endpoint, and prints the text.
+Errors use `{"error":{"message":"..."}}`. Common codes are 400 for bad input,
+401 for a missing or invalid token, 413 for a body over 2 GiB, 415 for an
+undecodable file, 500 for inference failure, 503 during shutdown, and 504
+when a chunk times out.
