@@ -119,5 +119,6 @@ API port if another tray instance is running.
 | `src/console/theme.rs`, `widgets.rs`, `localtime.rs` | Window style, shared widgets, local time display. |
 | `vendor/candle-core`, `vendor/candle-kernels` | Patched Candle: compute 7.5 kernels without the MoE kernels. |
 | `fetch-transcribe.ps1` | Downloads the transcribe.cpp runtime and sets `TRANSCRIBE_DIR`. |
+| `fetch-cuda.ps1` | Downloads CUDA 13.1 parts for the CUDA build and sets `CUDA_PATH`. |
 | `build-transcribe-patched.ps1` | Builds the phrase-bias `transcribe.dll` from `docs/bench/intel-optimization/native/`. |
 | `package.ps1`, `installer/voclaude.iss`, `install.ps1` | Zip, Inno Setup installer, one-command install. |

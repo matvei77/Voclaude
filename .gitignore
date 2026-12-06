@@ -33,3 +33,4 @@ nul
 bench_data/
 /vendor/transcribe-prebuilt/
 /vendor/transcribe-patched/
+/vendor/cuda/
