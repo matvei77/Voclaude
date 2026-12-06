@@ -1,7 +1,9 @@
 # Voclaude
 
 Voclaude is a Windows tray app for local dictation. It transcribes microphone
-audio as you speak and copies the finished text to the clipboard.
+audio as you speak and copies the finished text to the clipboard. Nothing is
+sent to a server. It recognizes 25 European languages and keeps up when you
+switch language in the middle of a sentence.
 
 - Default engine: [Parakeet Ultra](https://huggingface.co/handy-computer/parakeet-ultra-gguf)
   via transcribe.cpp on a Vulkan GPU or CPU.
@@ -66,7 +68,12 @@ Left-click the tray icon or press **Ctrl+Shift+H** to open the Voclaude
 window. The window runs in a separate process and exits when closed.
 The Dictations tab lets you search, copy and delete entries. Use Names for
 phrase bias, Model to switch engines, Settings to change hotkeys and storage,
-and API and Log for connection details and diagnostics.
+and API and Log for connection details and diagnostics. Both hotkeys can be
+changed in Settings.
+
+The model runs in a worker process that exits after 60 s without work. While
+idle, Voclaude uses no video memory and about 20 MB of RAM. It shows no
+notifications: the tray icon turns red while it records.
 
 Voclaude journals completed segments while recording. Use **Recover Last
 Recording** in the tray menu to retry an unfinished dictation. By default,
@@ -85,6 +92,12 @@ Portuguese, Romanian, Russian, Slovak, Slovene, Spanish, Swedish, Ukrainian.
 Output is punctuated and cased. The model transcribes what it hears and does
 not translate.
 
+**Mixed languages.** Each segment is recognized in its own language, so an
+English sentence, a Russian sentence and another English sentence come out in
+their own alphabets. A short Russian phrase inside an English sentence is also
+caught: words the model was unsure of are decoded again on their own
+(`parakeet_recheck`).
+
 ### Accuracy
 
 Word error rate on FLEURS read speech, 40 clips per language, human
@@ -98,6 +111,8 @@ references, lower is better (measured 2026-10-23, details in
 | *Cloud: Voxtral Small Transcribe 3* | 0.7 | 1.7 | 1.0 | 2.5 | 1.2 | 1.4 |
 | *Cloud: Gemini 4 Argon* | 2.1 | 3.3 | 3.2 | 3.0 | 3.5 | 3.0 |
 
+The honest gap: on read speech, the cloud models tested make about 1.7 to 4
+times fewer errors (average 1.4 to 3.2 percent, against 5.4 for Parakeet).
 In a blind reading of a 58-minute Russian and English meeting, readers
 preferred Parakeet over Qwen3-ASR-1.7B in 45 segments and Qwen in 24, with
 54 ties or uncertain verdicts.

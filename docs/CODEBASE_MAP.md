@@ -3,6 +3,27 @@
 Voclaude runs the tray, inference worker, and Voclaude window in separate
 processes. [Build and install](../README.md#build-from-source).
 
+The tray process owns the microphone, hotkeys, clipboard, history and local
+API. The worker process owns the speech model. Unloading the model means the
+worker exits, which returns all GPU and host memory and keeps a crash in the
+model runtime away from the recorder. The window process starts when it is
+opened, ends when it is closed, and gets live status over a pipe.
+
+```
+tray process (voclaude.exe)                              worker process (voclaude.exe --worker)
+┌────────────────────────────────────────────────┐       ┌─────────────────────────────────────┐
+│ global hotkey (F4) ──► event loop (app.rs)     │ JSON  │ Engine (inference/mod.rs)           │
+│ tray icon + menu (tray.rs)      │              │ lines │   Parakeet: transcribe.cpp / ggml   │
+│ window process (console_host.rs)│              │ over  │     Vulkan GPU or per-ISA CPU       │
+│ local API :7770 (api.rs)        ▼              │ pipes │   Qwen3-ASR: candle (CUDA or CPU)   │
+│ mic ─► CPAL ─► 16 kHz ─► segmenter ────────────┼───────┼─► transcribe one segment ─► text    │
+│          (audio/)        │      journal        │       │                                     │
+│                          ▼     (session.rs)    │◄──────┤ exits after idle_unload_seconds     │
+│ clipboard ◄── join segments + format           │       └─────────────────────────────────────┘
+│ history.json (history.rs)                      │
+└────────────────────────────────────────────────┘
+```
+
 ## Tray and dictation
 
 1. [main.rs](../src/main.rs) selects the CLI, tray, worker or window entry point.
@@ -55,3 +76,48 @@ processes. [Build and install](../README.md#build-from-source).
 
 Use `VOCLAUDE_HOME` for a test profile. Give the profile its own hotkeys and
 API port if another tray instance is running.
+
+## Files
+
+| File | Purpose |
+|---|---|
+| `src/main.rs` | Entry point: CLI commands, tray app, `--worker`, `console`. |
+| `src/app.rs` | Tray event loop and recording state machine. |
+| `src/worker.rs` | Starts and talks to the `--worker` child (JSON lines); the child's command loop. |
+| `src/api.rs` | Local HTTP API and the `voclaude transcribe` client. |
+| `src/config.rs` | `config.toml`: profile paths, defaults, validation, legacy migration. |
+| `src/config_edit.rs` | Edits `config.toml` with `toml_edit`, keeps comments, writes only valid settings. |
+| `src/phrases.rs` | `voclaude phrases list\|add\|remove\|suggest\|check`. |
+| `src/history.rs` | `history.json` store. |
+| `src/session.rs` | Crash-recovery journal of segment bounds and results. |
+| `src/instance.rs` | One tray app per profile (data folder); a second launch opens the window. |
+| `src/hotkey.rs` | Global hotkey registration and handling. |
+| `src/tray.rs` | Tray icon and menu. |
+| `src/autostart.rs` | "Start with Windows": the per-user Run key value `Voclaude`. |
+| `src/profile.rs` | Opt-in worker profiling: `VOCLAUDE_WORKER_PROFILE=1`. |
+| `src/bench.rs` | `--bench` for the Qwen and Whisper engines. |
+| `src/console_host.rs` | Tray side of the window: starts it, sends status, receives commands. |
+| `src/audio/capture.rs` | CPAL capture and the writer thread (downmix, resample to 16 kHz, write to disk). |
+| `src/audio/ring_buffer.rs` | Lock-free SPSC ring buffer between the audio callback and the writer. |
+| `src/audio/processing.rs` | Shared audio helpers (resampling, conversion). |
+| `src/audio/segmenter.rs` | Cuts the recording into segments at pauses. |
+| `src/inference/mod.rs` | Engine selection and the common engine interface. |
+| `src/inference/parakeet.rs` | Parakeet Ultra through transcribe.cpp; Russian re-check; phrase bias. |
+| `src/inference/qwen.rs` | Qwen3-ASR engine lifecycle (download, load, unload). |
+| `src/inference/candle_backend.rs` | Qwen3-ASR model in Candle (audio encoder, text decoder, MRoPE). |
+| `src/inference/candle_audio.rs` | Mel spectrogram for Qwen3-ASR. |
+| `src/inference/candle_tokenizer.rs` | Qwen3-ASR tokenizer loading and prompt construction. |
+| `src/inference/whisper_engine.rs` | Whisper large-v3-turbo, used only by `--bench`. |
+| `src/console/mod.rs` | The Voclaude window (egui): layout, status strip, tab switching. |
+| `src/console/ipc.rs` | JSON-line messages between the tray and the window. |
+| `src/console/dictations.rs` | Dictations tab. |
+| `src/console/names.rs` | Names tab: phrase list, spellings worth adding, check. |
+| `src/console/model.rs` | Model tab: engine choice and that engine's settings. |
+| `src/console/settings.rs` | Settings tab: startup, hotkeys, text, live transcription, storage. |
+| `src/console/api_tab.rs` | API tab: status, port, token, copyable snippets. |
+| `src/console/log_tab.rs` | Log tab: newest log file, level filter. |
+| `src/console/theme.rs`, `widgets.rs`, `localtime.rs` | Window style, shared widgets, local time display. |
+| `vendor/candle-core`, `vendor/candle-kernels` | Patched Candle: compute 7.5 kernels without the MoE kernels. |
+| `fetch-transcribe.ps1` | Downloads the transcribe.cpp runtime and sets `TRANSCRIBE_DIR`. |
+| `build-transcribe-patched.ps1` | Builds the phrase-bias `transcribe.dll` from `docs/bench/intel-optimization/native/`. |
+| `package.ps1`, `installer/voclaude.iss`, `install.ps1` | Zip, Inno Setup installer, one-command install. |
