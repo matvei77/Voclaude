@@ -44,6 +44,13 @@ Prefer no installer? The `voclaude-vX.Y.Z-<hash>.zip` on the
 [Releases](https://github.com/matvei77/Voclaude/releases) page unzips
 anywhere. Run `voclaude.exe` from that folder.
 
+This installer is all most people need: Parakeet uses any GPU through
+Vulkan, NVIDIA included. Only to run the optional
+[Qwen engine](#settings) on an NVIDIA GPU, install
+[voclaude-cuda-setup.exe](https://github.com/matvei77/Voclaude/releases/latest/download/voclaude-cuda-setup.exe)
+instead (about 470 MB, the CUDA runtime included). It replaces the standard
+install and keeps your settings.
+
 ### Requirements
 
 | | Minimum |
@@ -221,8 +228,10 @@ same accuracy and speed as Q6_K). A local `.gguf` path also works.
 [Qwen3-ASR-1.7B](https://huggingface.co/Qwen/Qwen3-ASR-1.7B) through pure
 Rust inference (candle). It is a little better on English and worse on mixed
 Russian and English, and it is 2 GB. On the GPU it needs the CUDA build
-(`voclaude-vX.Y.Z-cuda-setup.exe`, NVIDIA GTX 16xx or RTX 20xx or newer, 6 GB
-of video memory, a 2025 or newer driver). On the CPU it runs in every build.
+([voclaude-cuda-setup.exe](https://github.com/matvei77/Voclaude/releases/latest/download/voclaude-cuda-setup.exe),
+about 470 MB with the CUDA runtime: NVIDIA GTX 16xx or RTX 20xx or newer, 6 GB
+of video memory, a driver from December 2025 or newer for CUDA 13.1). On the
+CPU it runs in every build.
 
 ## Local API
 
@@ -294,10 +303,14 @@ Vulkan.
 The default build needs no CUDA toolkit. Parakeet runs on Vulkan or the CPU,
 and the Qwen engine runs on the CPU.
 
-**CUDA build** (adds the Qwen engine on NVIDIA GPUs): install the
-[CUDA Toolkit](https://developer.nvidia.com/cuda-downloads) 12.x or 13.x, then
+**CUDA build** (adds the Qwen engine on NVIDIA GPUs): it needs CUDA 13.
+Either install the [CUDA Toolkit](https://developer.nvidia.com/cuda-downloads),
+or let `fetch-cuda.ps1` download only the parts the build needs (about 830 MB
+from NVIDIA's redistributable archives, checksum verified, no administrator
+rights) into `vendor\cuda\v13.1`:
 
 ```powershell
+.\fetch-cuda.ps1             # optional: sets CUDA_PATH and PATH for this shell
 .\package.ps1 -Cuda          # finds cl.exe through vswhere, builds with --features cuda
 ```
 
@@ -347,9 +360,11 @@ run on a Mac, and Parakeet through Metal has not been measured.
 - `ci.yml` builds and tests the standard Windows build on every push and pull
   request. No CUDA toolkit is involved.
 - `release.yml` builds the zip and installer (with the phrase-bias
-  `transcribe.dll`) when a `v*` tag is pushed, plus the CUDA variant and a
-  macOS build on a best-effort basis. The installer is attached twice: with
-  its version, and as `voclaude-setup.exe` for the stable download link.
+  `transcribe.dll`) when a `v*` tag is pushed, and the same for the CUDA
+  variant, with CUDA 13.1 from `fetch-cuda.ps1`. Each installer is attached
+  twice: with its version, and as `voclaude-setup.exe` or
+  `voclaude-cuda-setup.exe` for a stable download link. A macOS build is
+  attached on a best-effort basis.
 
 ## Architecture
 

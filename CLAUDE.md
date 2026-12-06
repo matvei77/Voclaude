@@ -12,7 +12,8 @@ tab or with `voclaude phrases`.
 
 Run `.\fetch-transcribe.ps1` and `cargo build --release` in the same shell.
 Use `.\package.ps1 -Installer -PatchedTranscribe` to build the ZIP and the
-one-click Inno Setup installer with the phrase-bias DLL. Set
+one-click Inno Setup installer with the phrase-bias DLL. For the CUDA variant
+(Qwen on NVIDIA GPUs), run `.\fetch-cuda.ps1` first and add `-Cuda`. Set
 `VOCLAUDE_HOME` to isolate the config, data and cache for a test profile.
 
 See the [codebase map](docs/CODEBASE_MAP.md) and [benchmarks](docs/bench/README.md).
