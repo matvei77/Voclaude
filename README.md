@@ -1,18 +1,14 @@
 # Voclaude
 
-Voice input anywhere. Press a key, speak, press the key again, paste.
+Voclaude is a Windows tray app for local dictation. It transcribes microphone
+audio as you speak and copies the finished text to the clipboard. Nothing is
+sent to a server. It recognizes 25 European languages and keeps up when you
+switch language in the middle of a sentence.
 
-Voclaude is a small Windows tray application that turns speech into text on
-your own computer. Nothing is sent to a server. It understands 25 European
-languages, including English, German, French, Dutch and Russian, and it keeps
-up when you switch language in the middle of a sentence. The text is on your
-clipboard a fraction of a second after you stop talking, because Voclaude
-transcribes while you are still speaking.
-
-- Local speech model: [Parakeet Ultra](https://huggingface.co/handy-computer/parakeet-ultra-gguf) (0.6 billion parameters, 611 MB on disk).
-- Runs on any GPU with a Vulkan driver (NVIDIA, AMD, Intel) or on the CPU.
+- Default engine: [Parakeet Ultra](https://huggingface.co/handy-computer/parakeet-ultra-gguf)
+  via transcribe.cpp on a Vulkan GPU or CPU.
 - No Python, no cloud account, no CUDA toolkit.
-- Local API, so your scripts and agents can transcribe files with the same model.
+- Local API for transcribing files with the same model.
 
 ## Install (Windows)
 
@@ -68,66 +64,21 @@ far faster than speech (see [Speed](#speed-and-latency)).
 2. Press **F4** again. The icon returns to normal and the text is on the clipboard.
 3. Press **Ctrl+V** in any program to paste.
 
-That is the whole workflow. Left-click the tray icon (or press
-**Ctrl+Shift+H**) to open the Voclaude window. Some details:
+Left-click the tray icon or press **Ctrl+Shift+H** to open the Voclaude
+window. The window runs in a separate process and exits when closed.
+The Dictations tab lets you search, copy and delete entries. Use Names for
+phrase bias, Model to switch engines, Settings to change hotkeys and storage,
+and API and Log for connection details and diagnostics. Both hotkeys can be
+changed in Settings.
 
-- **Mixed languages.** Voclaude cuts the recording into segments at pauses and
-  recognizes each segment in its own language. An English sentence, a Russian
-  sentence and another English sentence come out in their own alphabets.
-  A short Russian phrase inside an English sentence is also caught: words the
-  model was unsure of are decoded again on their own (`parakeet_recheck`).
-- **Formatting.** The first letter is capitalized and a space is added at the
-  end, so you can paste several dictations in a row. Both can be turned off.
-- **Long dictations.** Recordings longer than 10 minutes, or transcripts
-  longer than 20,000 characters, are saved as a text file in the transcripts
-  folder. In that case the clipboard holds the path to the file, not the text.
-- **Nothing gets lost.** Audio is written to disk while you speak and synced
-  every 5 s. Every finished segment's text is journaled. If the computer
-  crashes or loses power, Voclaude resumes from the last finished segment when
-  it starts again. "Recover Last Recording" in the tray menu re-runs a failed
-  transcription by hand.
-- **Idle footprint.** Inference runs in a separate process that exits after
-  60 s without work, and the window is a separate process that ends when you
-  close it. While idle, Voclaude uses no video memory and about 20 MB of RAM.
-- **No pop-ups.** Voclaude shows no notifications. The tray icon turns red
-  while it records, and the window shows what it is doing.
+The model runs in a worker process that exits after 60 s without work. While
+idle, Voclaude uses no video memory and about 20 MB of RAM. It shows no
+notifications: the tray icon turns red while it records.
 
-### The Voclaude window
-
-| Tab | What it is for |
-|---|---|
-| Dictations | Every dictation, newest first, with time and length. Search, copy, delete. Click a misspelled word to add it to Names. |
-| Names | Names and terms Parakeet should spell right, spellings worth adding, and a check of what the list changes on your recent recordings. |
-| Model | The speech engine, and only that engine's settings: model file, GPU or CPU, CPU threads, Russian re-check. |
-| Settings | Start with Windows, hotkeys, text formatting, live transcription, storage. |
-| API | Status, port and token of the local API, and ready-to-copy snippets, including a prompt for an agent. |
-| Log | What Voclaude did, in local time, with a level filter. |
-
-The strip across the top shows the state (Idle, Recording, Transcribing), the
-model, the device, the speed of the last dictation and the API port, with a
-Record button. Changes are saved to `config.toml` and apply within a few
-seconds, hotkeys included. `Ctrl+1` to `Ctrl+6` switch tabs.
-
-### The tray menu
-
-Left-click the icon to open the window. Right-click it for the menu:
-
-| Item | What it does |
-|---|---|
-| *model and device* | Which model runs, on the GPU or the CPU. |
-| Start Recording (F4) / Stop Recording (F4) | Same as the hotkey. |
-| Open Voclaude (Ctrl+Shift+H) | Opens the window, or brings it to the front. |
-| Recover Last Recording | Enabled only when the last recording did not finish. Re-runs the missing part. |
-| Quit Voclaude | Stops the app and closes the window. |
-
-### Keyboard shortcuts
-
-| Shortcut | Action |
-|---|---|
-| `F4` | Start or stop recording |
-| `Ctrl+Shift+H` | Open the Voclaude window |
-
-Both can be changed in Settings.
+Voclaude journals completed segments while recording. Use **Recover Last
+Recording** in the tray menu to retry an unfinished dictation. By default,
+recordings longer than 10 minutes or transcripts longer than 20,000
+characters go to a text file. The clipboard then holds the file path.
 
 ## Languages
 
@@ -140,6 +91,12 @@ Portuguese, Romanian, Russian, Slovak, Slovene, Spanish, Swedish, Ukrainian.
 
 Output is punctuated and cased. The model transcribes what it hears and does
 not translate.
+
+**Mixed languages.** Each segment is recognized in its own language, so an
+English sentence, a Russian sentence and another English sentence come out in
+their own alphabets. A short Russian phrase inside an English sentence is also
+caught: words the model was unsure of are decoded again on their own
+(`parakeet_recheck`).
 
 ### Accuracy
 
@@ -154,11 +111,11 @@ references, lower is better (measured 2026-10-23, details in
 | *Cloud: Voxtral Small Transcribe 3* | 0.7 | 1.7 | 1.0 | 2.5 | 1.2 | 1.4 |
 | *Cloud: Gemini 4 Argon* | 2.1 | 3.3 | 3.2 | 3.0 | 3.5 | 3.0 |
 
-The honest gap: on read speech, cloud models make two to four times fewer
-errors. On real dictation with Russian and English mixed, no cloud model
-tested kept both languages reliably, and in a blind reading of a 58-minute
-mixed meeting, readers preferred Parakeet over Qwen3-ASR-1.7B in 45 segments,
-Qwen in 24, and saw no difference in 54.
+The honest gap: on read speech, the cloud models tested make about 1.7 to 4
+times fewer errors (average 1.4 to 3.2 percent, against 5.4 for Parakeet).
+In a blind reading of a 58-minute Russian and English meeting, readers
+preferred Parakeet over Qwen3-ASR-1.7B in 45 segments and Qwen in 24, with
+54 ties or uncertain verdicts.
 
 ## Speed and latency
 
@@ -192,11 +149,9 @@ means one minute of speech in 0.6 s.
 |---|---|---|
 | NVIDIA RTX 3060, Vulkan | about 145x on a 58-minute meeting (170 live segments), up to 182x on short segments | under 0.15 s |
 | Intel i5-13600K, CPU | about 26x | about 0.8 s |
-| Laptop CPU (Intel Core Ultra class) | not measured, estimated 10 to 15x | estimated 1.5 to 2 s |
-| Apple Silicon | not measured for Parakeet | |
 
-All CPU work uses the right ggml module for the processor (AVX2, AVX-512 and
-so on), picked at start.
+See the [Intel benchmarks](docs/bench/intel-optimization/PERFORMANCE.md) for
+measured Core Ultra CPU and Arc results.
 
 The optional Qwen3-ASR-1.7B engine runs at about 29x on the RTX 3060 (CUDA)
 and 2.5x on the i5-13600K. Anything above about 1.5x keeps up with speech,
@@ -250,7 +205,7 @@ voclaude phrases remove Qwen Quen         # drop a spoken form (or the whole ter
 ```
 
 Only words Parakeet was unsure of are changed, Russian words never. Releases
-ship the phrase-bias `transcribe.dll` that this needs. A build from source has
+ship the phrase-bias `transcribe.dll`. The [phrase evaluation](docs/bench/intel-optimization/QUALITY-Q1-PHRASES.md) found 21 of 25 labeled misspellings fixed on Vulkan with zero false edits. A build from source has
 the official DLL, which replaces only the listed spellings, unless you package
 it with `package.ps1 -PatchedTranscribe`.
 
@@ -275,7 +230,8 @@ While Voclaude runs, it serves an OpenAI-compatible transcription endpoint on
 `http://127.0.0.1:7770`. Only programs on the same computer can reach it. The
 endpoint uses the same loaded model as dictation, decodes audio and video
 files (wav, mp3, flac, ogg, m4a, mp4, mov, mkv, and anything else through
-`ffmpeg` when it is installed), and adds every result to Dictations. The API
+`ffmpeg` when it is installed), and adds results to Dictations by default.
+Send `history=false` to skip the history entry and unsure-word log. The API
 tab in the window shows the address and has a ready-to-copy prompt for agents.
 
 ```
@@ -397,29 +353,10 @@ run on a Mac, and Parakeet through Metal has not been measured.
 
 ## Architecture
 
-Three processes. The tray process owns the microphone, the hotkeys, the
-clipboard, the history and the local API. The worker process owns the speech
-model. "Unloading" the model means the worker exits, which returns all GPU and
-host memory to the system and keeps a crash in the model runtime from taking
-the recorder down. The window (`voclaude console`) is a third process, started
-when you open it and gone when you close it, so the tray process never loads
-the GUI stack. It gets live status over a pipe and reads everything else from
-the files below.
-
-```
-tray process (voclaude.exe)                              worker process (voclaude.exe --worker)
-┌────────────────────────────────────────────────┐       ┌─────────────────────────────────────┐
-│ global hotkey (F4) ──► event loop (app.rs)     │ JSON  │ Engine (inference/mod.rs)           │
-│ tray icon + menu (tray.rs)      │              │ lines │   Parakeet: transcribe.cpp / ggml   │
-│ window process (console_host.rs)│              │ over  │     Vulkan GPU or per-ISA CPU       │
-│ local API :7770 (api.rs)        ▼              │ pipes │   Qwen3-ASR: candle (CUDA or CPU)   │
-│ mic ─► CPAL ─► 16 kHz ─► segmenter ────────────┼───────┼─► transcribe one segment ─► text    │
-│          (audio/)        │      journal        │       │                                     │
-│                          ▼     (session.rs)    │◄──────┤ exits after idle_unload_seconds     │
-│ clipboard ◄── join segments + format           │       └─────────────────────────────────────┘
-│ history.json (history.rs)                      │
-└────────────────────────────────────────────────┘
-```
+The tray owns audio capture, the clipboard, history and the local API.
+Its inference worker owns the model and exits after the configured idle
+period. The Voclaude window starts on demand and receives live status over
+a pipe. See the [codebase map](docs/CODEBASE_MAP.md).
 
 Data on disk (all under `%APPDATA%\voclaude\Voclaude`): `config\config.toml`,
 `data\history.json`, `data\session.json` (the crash-recovery journal),
@@ -427,9 +364,7 @@ Data on disk (all under `%APPDATA%\voclaude\Voclaude`): `config\config.toml`,
 `data\audio-<timestamp>.f32` files, kept for the last 10 dictations
 (`audio_retention_count`).
 
-The module guide, data-flow diagrams and conventions are in
-[docs/CODEBASE_MAP.md](docs/CODEBASE_MAP.md). The assessment of what to build
-next is in [docs/ROADMAP.md](docs/ROADMAP.md).
+See the [roadmap](docs/ROADMAP.md) for open work.
 
 ## Troubleshooting
 
