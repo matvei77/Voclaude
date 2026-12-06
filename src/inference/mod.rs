@@ -86,6 +86,14 @@ impl Engine {
         }
     }
 
+    /// Mark the next segments as private (API `history=false`). Only Parakeet
+    /// keeps per-segment data (the unsure-word log); Qwen keeps none.
+    pub fn set_private(&mut self, private: bool) {
+        if let Engine::Parakeet(e) = self {
+            e.set_private(private);
+        }
+    }
+
     fn inner(&mut self) -> &mut dyn AsrEngine {
         match self {
             Engine::Parakeet(e) => e,

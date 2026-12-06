@@ -212,6 +212,13 @@ struct Input {
     file: Option<Upload>,
     path: Option<String>,
     response_format: Option<String>,
+    /// `history=false` keeps no Dictations entry and no unsure-word log.
+    history: Option<bool>,
+}
+
+/// Parse a `history` value: false/0/no/off turn it off; anything else keeps it on.
+fn parse_flag(value: &str) -> bool {
+    !matches!(value.trim().to_ascii_lowercase().as_str(), "false" | "0" | "no" | "off")
 }
 
 fn transcribe_request(request: &mut Request, query: &str, ctx: &Ctx) -> Result<Resp, (u16, String)> {
@@ -242,9 +249,14 @@ fn transcribe_request(request: &mut Request, query: &str, ctx: &Ctx) -> Result<R
         match k.as_str() {
             "path" => input.path = Some(v),
             "response_format" => input.response_format = Some(v),
+            "history" => input.history = Some(parse_flag(&v)),
             _ => {}
         }
     }
+    if let Some(v) = header(request, "X-Voclaude-History") {
+        input.history = Some(parse_flag(&v));
+    }
+    let record = input.history.unwrap_or(true);
 
     let (samples, source) = match (input.path.as_deref(), input.file.as_ref()) {
         (Some(p), _) => {
@@ -269,13 +281,20 @@ fn transcribe_request(request: &mut Request, query: &str, ctx: &Ctx) -> Result<R
     };
 
     let duration = samples.len() as f32 / TARGET_SAMPLE_RATE as f32;
-    info!("API transcribing {} ({:.1} s of audio)", source, duration);
-    let (text, segments) = transcribe_samples(ctx, &samples)?;
-    let _ = ctx.event_tx.send(AppEvent::ApiTranscribed {
-        source: source.clone(),
-        text: text.clone(),
-        sample_count: samples.len(),
-    });
+    info!(
+        "API transcribing {} ({:.1} s of audio{})",
+        source,
+        duration,
+        if record { "" } else { ", history off" }
+    );
+    let (text, segments) = transcribe_samples(ctx, &samples, record)?;
+    if record {
+        let _ = ctx.event_tx.send(AppEvent::ApiTranscribed {
+            source: source.clone(),
+            text: text.clone(),
+            sample_count: samples.len(),
+        });
+    }
 
     Ok(match input.response_format.as_deref().unwrap_or("json") {
         "text" => text_response(&text),
@@ -301,7 +320,7 @@ impl Drop for TempFile {
     }
 }
 
-fn transcribe_samples(ctx: &Ctx, samples: &[f32]) -> Result<(String, Vec<Value>), (u16, String)> {
+fn transcribe_samples(ctx: &Ctx, samples: &[f32], record: bool) -> Result<(String, Vec<Value>), (u16, String)> {
     if samples.is_empty() {
         return Ok((String::new(), Vec::new()));
     }
@@ -326,7 +345,7 @@ fn transcribe_samples(ctx: &Ctx, samples: &[f32]) -> Result<(String, Vec<Value>)
     for (i, b) in bounds.iter().enumerate() {
         let (reply_tx, reply_rx) = bounded(1);
         ctx.event_tx
-            .send(AppEvent::ApiTranscribeRange { path: path.clone(), start: b.start, end: b.end, reply: reply_tx })
+            .send(AppEvent::ApiTranscribeRange { path: path.clone(), start: b.start, end: b.end, record, reply: reply_tx })
             .map_err(|_| (503, "application is shutting down".to_string()))?;
         let text = match reply_rx.recv_timeout(CHUNK_TIMEOUT) {
             Ok(Ok(t)) => t,
@@ -397,6 +416,12 @@ fn parse_json_body(body: &[u8]) -> Result<Input, (u16, String)> {
         file: None,
         path: v.get("path").and_then(Value::as_str).map(String::from),
         response_format: v.get("response_format").and_then(Value::as_str).map(String::from),
+        history: v.get("history").and_then(|h| match h {
+            Value::Bool(b) => Some(*b),
+            Value::String(s) => Some(parse_flag(s)),
+            Value::Number(n) => Some(n.as_i64() != Some(0)),
+            _ => None,
+        }),
     })
 }
 
@@ -442,6 +467,7 @@ fn parse_multipart(content_type: &str, body: &[u8]) -> Result<Input, (u16, Strin
             Some("response_format") => {
                 input.response_format = Some(String::from_utf8_lossy(data).trim().to_string())
             }
+            Some("history") => input.history = Some(parse_flag(&String::from_utf8_lossy(data))),
             Some(other) => debug!("API: ignoring form field {}", other),
             None => {}
         }
@@ -776,5 +802,22 @@ mod tests {
         let q = parse_query("path=C%3A%5Cclips%5Ca+b.wav&response_format=text");
         assert_eq!(q[0], ("path".to_string(), "C:\\clips\\a b.wav".to_string()));
         assert_eq!(q[1].1, "text");
+    }
+
+    #[test]
+    fn history_flag_parses_from_every_body_style() {
+        for off in ["false", "0", "no", "OFF", " off "] {
+            assert!(!parse_flag(off), "{off:?} should turn history off");
+        }
+        for on in ["true", "1", "yes", ""] {
+            assert!(parse_flag(on), "{on:?} should keep history on");
+        }
+        let json = parse_json_body(br#"{"path": "a.wav", "history": false}"#).unwrap();
+        assert_eq!(json.history, Some(false));
+        let json = parse_json_body(br#"{"path": "a.wav"}"#).unwrap();
+        assert_eq!(json.history, None);
+        let body = "--B\r\nContent-Disposition: form-data; name=\"history\"\r\n\r\nfalse\r\n--B--\r\n";
+        let form = parse_multipart("multipart/form-data; boundary=B", body.as_bytes()).unwrap();
+        assert_eq!(form.history, Some(false));
     }
 }

@@ -69,6 +69,8 @@ pub enum AppEvent {
         path: PathBuf,
         start: usize,
         end: usize,
+        /// false for `history=false` requests: no unsure-word log.
+        record: bool,
         reply: Sender<Result<String, String>>,
     },
     /// API: a file finished; record it in history
@@ -1220,10 +1222,10 @@ impl App {
                             ui_status.config_error = Some(err);
                             self.console.set_status(&ui_status);
                         }
-                        AppEvent::ApiTranscribeRange { path, start, end, reply } => {
+                        AppEvent::ApiTranscribeRange { path, start, end, record, reply } => {
                             last_activity = Instant::now();
                             idle_unload_requested = false;
-                            let cmd = InferenceCommand::TranscribeRange { path, start, end, reply };
+                            let cmd = InferenceCommand::TranscribeRange { path, start, end, record, reply };
                             if let Err(err) = inference_tx.try_send(cmd) {
                                 use crossbeam_channel::TrySendError;
                                 let (msg, cmd) = match err {

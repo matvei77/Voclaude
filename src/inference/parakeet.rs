@@ -71,6 +71,9 @@ pub struct ParakeetEngine {
     phrases: Vec<Phrase>,
     /// Append the phrase re-check's unsure words to data/unsure-words.jsonl.
     unsure_log: bool,
+    /// Set for API requests sent with `history=false`: nothing about the
+    /// audio is kept, so the unsure-word log is skipped too.
+    private: bool,
     segmenter: SegmenterConfig,
     loaded: Option<Loaded>,
 }
@@ -137,9 +140,15 @@ impl ParakeetEngine {
             recheck: config.parakeet_recheck,
             phrases: parse_phrases(&config.parakeet_phrases),
             unsure_log: config.parakeet_unsure_log,
+            private: false,
             segmenter: config.segmenter_config(),
             loaded: None,
         })
+    }
+
+    /// Private segments are transcribed normally but leave no unsure-word log.
+    pub fn set_private(&mut self, private: bool) {
+        self.private = private;
     }
 
     pub fn is_loaded(&self) -> bool {
@@ -176,7 +185,7 @@ impl ParakeetEngine {
                     let started = Instant::now();
                     let words = timed_words(&result);
                     let (found, biased_run) =
-                        phrase_edits(&mut loaded.session, loaded.phrase_bias, samples, &words, &self.phrases, &edits, self.unsure_log);
+                        phrase_edits(&mut loaded.session, loaded.phrase_bias, samples, &words, &self.phrases, &edits, self.unsure_log && !self.private);
                     phrase_ms = started.elapsed().as_secs_f64() * 1000.0;
                     (phrase_biased, phrase_count) = (biased_run, found.len());
                     debug!(

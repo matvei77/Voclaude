@@ -52,6 +52,8 @@ pub enum InferenceCommand {
         path: PathBuf,
         start: usize,
         end: usize,
+        /// false for API `history=false`: the worker keeps no unsure-word log.
+        record: bool,
         reply: Sender<Result<String, String>>,
     },
     /// Settings changed: use this config for the next worker start. A running
@@ -77,6 +79,9 @@ enum WireCommand {
         start: usize,
         end: usize,
         use_context: bool,
+        /// false: transcribe without keeping any per-segment data.
+        #[serde(default = "record_default")]
+        record: bool,
     },
     File { path: PathBuf },
     Shutdown,
@@ -91,6 +96,10 @@ enum WireEvent {
     Preloaded { ok: bool, error: Option<String> },
     Segment { session_id: String, index: usize, ok: bool, text: Option<String>, error: Option<String> },
     File { ok: bool, text: Option<String>, error: Option<String> },
+}
+
+fn record_default() -> bool {
+    true
 }
 
 // ---------------------------------------------------------------------------
@@ -202,7 +211,8 @@ pub fn run_child() -> Result<(), Box<dyn std::error::Error>> {
                     Err(e) => emit(&WireEvent::Preloaded { ok: false, error: Some(e.to_string()) }),
                 }
             }
-            WireCommand::Segment { session_id, index, path, start, end, use_context } => {
+            WireCommand::Segment { session_id, index, path, start, end, use_context, record } => {
+                engine.set_private(!record);
                 if ctx_session.as_deref() != Some(session_id.as_str()) {
                     ctx_session = Some(session_id.clone());
                     ctx_text.clear();
@@ -573,6 +583,7 @@ fn proxy_loop(rx: Receiver<InferenceCommand>, event_tx: Sender<AppEvent>, config
                     start,
                     end,
                     use_context,
+                    record: true,
                 };
                 if let Err(e) = c.send(&cmd) {
                     c.kill();
@@ -597,7 +608,7 @@ fn proxy_loop(rx: Receiver<InferenceCommand>, event_tx: Sender<AppEvent>, config
                     }
                 }
             }
-            InferenceCommand::TranscribeRange { path, start, end, reply } => {
+            InferenceCommand::TranscribeRange { path, start, end, record, reply } => {
                 if let Err(e) = ensure_child(&mut child, &config) {
                     let _ = reply.send(Err(format!("worker start failed: {}", e)));
                     continue;
@@ -610,6 +621,7 @@ fn proxy_loop(rx: Receiver<InferenceCommand>, event_tx: Sender<AppEvent>, config
                     start,
                     end,
                     use_context: false,
+                    record,
                 };
                 if let Err(e) = c.send(&cmd) {
                     c.kill();

@@ -6,17 +6,24 @@
 #               fixed name voclaude-setup.exe that the README and install.ps1
 #               download from releases/latest.
 # windows-cuda: adds the Qwen engine on NVIDIA GPUs (candle CUDA kernels).
-#               STATUS 2026-09-04: the Jimver CUDA install failed on the hosted
-#               runner last time; CUDA builds are made locally with
+#               STATUS 2026-11-08: the Jimver CUDA install failed again on the
+#               hosted runner; CUDA builds are made locally with
 #               `package.ps1 -Cuda -Installer` until this job is verified.
 # macos:        Metal build. Compiles on macos-latest (verified 2026-09-04) but
 #               has not been run on a Mac; the artifact is unsigned.
+#
+# The repository's default workflow token is read-only. The "Attach to
+# release" steps create the GitHub release, so they need contents: write
+# (v0.7.0 built but got no release page without it).
 name: release
 
 on:
   push:
     tags: ["v*"]
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   windows:

@@ -1,6 +1,6 @@
 [package]
 name = "voclaude"
-version = "0.7.0"
+version = "0.7.1"
 edition = "2021"
 description = "Voice input anywhere - local speech-to-text in the system tray (Parakeet Ultra, 25 languages)"
 license = "MIT"
